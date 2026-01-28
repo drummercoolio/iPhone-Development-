@@ -1,0 +1,139 @@
+# =============================================================================
+# Docker Compose for macOS iPhone Development Environment
+# =============================================================================
+# This configuration runs macOS in a container using Docker-OSX.
+# Requires KVM support and compliance with Apple's Software License Agreement.
+#
+# Usage:
+#   First time:  docker compose up macos-install
+#   After setup: docker compose up macos
+#   Headless:    docker compose up macos-headless
+# =============================================================================
+
+version: '3.8'
+
+services:
+  # ---------------------------------------------------------------------------
+  # Fresh macOS Installation
+  # Use this for first-time setup to install macOS
+  # ---------------------------------------------------------------------------
+  macos-install:
+    image: sickcodes/docker-osx:sonoma
+    container_name: macos-install
+    devices:
+      - /dev/kvm
+    ports:
+      - "50922:10022"    # SSH
+      - "5999:5999"      # VNC (optional)
+    volumes:
+      - ./images:/images
+      - ./shared:/mnt/shared
+      - /tmp/.X11-unix:/tmp/.X11-unix
+    environment:
+      - DISPLAY=${DISPLAY:-:0}
+      - RAM=${MACOS_RAM:-8G}
+      - CPUS=${MACOS_CPUS:-4}
+      - GENERATE_UNIQUE=true
+      - MASTER_PLIST_URL=https://raw.githubusercontent.com/sickcodes/osx-serial-generator/master/config-custom-sonoma.plist
+    privileged: true
+    stdin_open: true
+    tty: true
+
+  # ---------------------------------------------------------------------------
+  # Boot Existing macOS Installation
+  # Use after you've completed the initial installation
+  # ---------------------------------------------------------------------------
+  macos:
+    image: sickcodes/docker-osx:naked
+    container_name: macos-dev
+    devices:
+      - /dev/kvm
+    ports:
+      - "50922:10022"    # SSH
+      - "5999:5999"      # VNC
+      - "8080:8080"      # Development server
+      - "3000:3000"      # React Native / Node
+    volumes:
+      - ./images/mac_hdd_ng.img:/image
+      - ./shared:/mnt/shared
+      - ./xcode-projects:/mnt/xcode-projects
+      - /tmp/.X11-unix:/tmp/.X11-unix
+    environment:
+      - DISPLAY=${DISPLAY:-:0}
+      - RAM=${MACOS_RAM:-8G}
+      - CPUS=${MACOS_CPUS:-4}
+      # USB passthrough for iPhone/iPad
+      - EXTRA=-usb -device usb-host,vendorid=0x05ac,productid=0x12a8
+    privileged: true
+    stdin_open: true
+    tty: true
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Headless macOS (VNC access, no X11 required)
+  # Good for servers or when running without a display
+  # ---------------------------------------------------------------------------
+  macos-headless:
+    image: sickcodes/docker-osx:naked
+    container_name: macos-headless
+    devices:
+      - /dev/kvm
+    ports:
+      - "50922:10022"    # SSH
+      - "5999:5999"      # VNC
+      - "8080:8080"
+      - "3000:3000"
+    volumes:
+      - ./images/mac_hdd_ng.img:/image
+      - ./shared:/mnt/shared
+      - ./xcode-projects:/mnt/xcode-projects
+    environment:
+      - RAM=${MACOS_RAM:-8G}
+      - CPUS=${MACOS_CPUS:-4}
+      - EXTRA=-vnc 0.0.0.0:99,password=off
+    privileged: true
+    stdin_open: true
+    tty: true
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # macOS with GPU Passthrough (for Metal/GPU development)
+  # Requires additional host configuration
+  # ---------------------------------------------------------------------------
+  macos-gpu:
+    image: sickcodes/docker-osx:naked
+    container_name: macos-gpu
+    devices:
+      - /dev/kvm
+    ports:
+      - "50922:10022"
+      - "5999:5999"
+    volumes:
+      - ./images/mac_hdd_ng.img:/image
+      - ./shared:/mnt/shared
+      - /tmp/.X11-unix:/tmp/.X11-unix
+    environment:
+      - DISPLAY=${DISPLAY:-:0}
+      - RAM=${MACOS_RAM:-16G}
+      - CPUS=${MACOS_CPUS:-8}
+      # GPU passthrough (requires VFIO setup on host)
+      - EXTRA=-device vfio-pci,host=01:00.0
+    privileged: true
+    stdin_open: true
+    tty: true
+    profiles:
+      - gpu
+
+# =============================================================================
+# Volumes (persistent storage)
+# =============================================================================
+volumes:
+  macos-data:
+    driver: local
+
+# =============================================================================
+# Networks
+# =============================================================================
+networks:
+  default:
+    driver: bridge
