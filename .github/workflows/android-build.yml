@@ -1,0 +1,95 @@
+name: Android Build
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    name: Build Android App
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.0'
+          channel: 'stable'
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+        working-directory: ./sample_app
+
+      - name: Analyze code
+        run: flutter analyze
+        working-directory: ./sample_app
+
+      - name: Run tests
+        run: flutter test
+        working-directory: ./sample_app
+
+      - name: Build APK
+        run: flutter build apk --release
+        working-directory: ./sample_app
+
+      - name: Build App Bundle
+        run: flutter build appbundle --release
+        working-directory: ./sample_app
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: sample_app/build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 7
+
+      - name: Upload App Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-aab
+          path: sample_app/build/app/outputs/bundle/release/app-release.aab
+          retention-days: 7
+
+  test:
+    name: Run Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.0'
+          channel: 'stable'
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+        working-directory: ./sample_app
+
+      - name: Run tests with coverage
+        run: flutter test --coverage
+        working-directory: ./sample_app
+
+      - name: Upload coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: sample_app/coverage/
+          retention-days: 7
